@@ -170,11 +170,14 @@ export const projects = [
   {
     id: "animewatchlist",
     disciplines: ["Full-stack"],
+    url: "/animewatchlist/",
+    external: true,      // a static page, not a React route
+    cta: "Try the swipe discovery",
     problem: "Bring watch history, personal ratings, and discovery into one place instead of managing them separately.",
     pipeline: ["MyAnimeList OAuth", "Data import", "PostgreSQL", "Ratings & history", "Recommendations"],
     decisions: ["Use OAuth-based import to connect an existing MyAnimeList account.", "Store watch history and ratings in a relational model with SQLAlchemy.", "Build statistics and recommendations around a user’s own history."],
     evidence: "The project covers account integration, persistence, personal statistics, and recommendations in a Flask application.",
-    limitations: "A matching public repository and a working hosted demo are not linked yet. A reproducible recommendation-quality comparison is the next evaluation step.",
+    limitations: "The hosted demo is only the swipe discovery, rebuilt as a static page: it reads MyAnimeList through the public Jikan API and keeps your list in your own browser, without accounts, MAL sync, statistics or recommendations. A matching public repository is not linked yet. A reproducible recommendation-quality comparison is the next evaluation step.",
     title: "AnimeWatchList",
     category: "Full-Stack / API Integration",
     year: "2024-2025",

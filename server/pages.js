@@ -6,7 +6,7 @@ import { PLAYERS } from "./players.js";
 export const SITE = "https://www.benjamintakaki.com";
 
 // For search engines: the pages meant to be found. /lol (friends' match histories) and the redirects are left out.
-export const listed = ["/", ...projects.map((p) => `/project/${p.id}`), "/forecaster", "/privacy", "/certior/", "/certior/how-it-works.html", "/certior/privacy.html"];
+export const listed = ["/", ...projects.map((p) => `/project/${p.id}`), "/forecaster", "/privacy", "/certior/", "/certior/how-it-works.html", "/certior/privacy.html", "/animewatchlist/"];
 
 /** True if the React app has a page at this path (see the routes in src/App.jsx). */
 export function isPage(path) {

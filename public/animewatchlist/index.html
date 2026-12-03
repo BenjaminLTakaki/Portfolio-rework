@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AnimeList · Discover</title>
+<meta name="description" content="Swipe through anime: right to add to your list, left to skip.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;700&family=Playfair+Display:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
+<!-- Swipe discovery from the AnimeWatchList Flask app, as a static page. Data: Jikan (public MyAnimeList API, no key).
+     ponytail: the list lives in localStorage (no accounts, no MAL sync); add a server + MAL OAuth if it needs to follow you between devices -->
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+:root { --ink:#080808; --gold:#e8d5a3; --dim:#2a2a2a; --rule:#1a1a1a; --card:#0d0d0d; --accent:#c9392c; --green:#6a9a6a; }
+body { background:var(--ink); color:#c8c8c8; font:13px/1.6 'IBM Plex Mono','Courier New',monospace; -webkit-font-smoothing:antialiased; min-height:100vh; }
+a { color:inherit; }
+button { font-family:inherit; cursor:pointer; }
+.nav { border-bottom:1px solid var(--rule); padding:16px; display:flex; justify-content:space-between; align-items:center; max-width:960px; margin:0 auto; }
+.nav-logo { font-family:'Playfair Display',Georgia,serif; font-size:20px; color:var(--gold); text-decoration:none; }
+.nav-logo span { font-family:'IBM Plex Mono',monospace; font-size:10px; letter-spacing:.2em; margin-left:4px; color:#888; }
+.nav a.back { font-size:10px; letter-spacing:.1em; text-transform:uppercase; color:#666; text-decoration:none; }
+.nav a.back:hover { color:var(--gold); }
+main { padding:32px 16px 48px; }
+.discover-wrap { max-width:400px; margin:0 auto; text-align:center; }
+h1 { font-family:'Playfair Display',Georgia,serif; font-weight:400; font-size:28px; color:var(--gold); margin-bottom:4px; }
+.subtitle { font-size:11px; color:#666; letter-spacing:.04em; margin-bottom:24px; }
+.tabs { display:flex; justify-content:center; gap:4px; margin-bottom:24px; border-bottom:1px solid var(--rule); }
+.tab { background:none; border:0; border-bottom:1px solid transparent; color:#666; padding:8px 12px; font-size:10px; letter-spacing:.12em; text-transform:uppercase; margin-bottom:-1px; }
+.tab:hover { color:#c8c8c8; }
+.tab.active { color:var(--gold); border-bottom-color:var(--gold); }
+.swipe-area { position:relative; width:100%; aspect-ratio:2/3; margin-bottom:24px; }
+.swipe-card { position:absolute; inset:0; background:var(--card); border:1px solid var(--rule); border-radius:8px; overflow:hidden; touch-action:pan-y pinch-zoom; user-select:none; cursor:grab; transition:transform .4s cubic-bezier(.25,.8,.25,1), opacity .4s; will-change:transform; }
+.swipe-card:active { cursor:grabbing; }
+.swipe-card.dragging { transition:none; }
+.swipe-card.exit-left { transform:translateX(-120%) rotate(-15deg); opacity:0; pointer-events:none; }
+.swipe-card.exit-right { transform:translateX(120%) rotate(15deg); opacity:0; pointer-events:none; }
+.swipe-card__img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; pointer-events:none; background:var(--dim); }
+.swipe-card__gradient { position:absolute; inset:0; background:linear-gradient(to top, rgba(0,0,0,.92) 0%, rgba(0,0,0,.3) 40%, transparent 60%); pointer-events:none; }
+.swipe-card__info { position:absolute; bottom:0; left:0; right:0; padding:20px; text-align:left; pointer-events:none; }
+.swipe-card__title { font-family:'Playfair Display',Georgia,serif; font-size:20px; color:var(--gold); margin-bottom:6px; line-height:1.2; }
+.swipe-card__meta { font-size:10px; color:#888; letter-spacing:.06em; display:flex; gap:12px; }
+.swipe-card__score { color:var(--gold); }
+.swipe-hint { position:absolute; top:50%; font-size:32px; font-weight:700; padding:8px 16px; border:3px solid; opacity:0; transition:opacity .15s; pointer-events:none; z-index:5; }
+.swipe-hint--skip { left:16px; color:var(--accent); transform:translateY(-50%) rotate(-12deg); }
+.swipe-hint--add { right:16px; color:var(--green); transform:translateY(-50%) rotate(12deg); }
+.swipe-actions { display:flex; justify-content:center; gap:24px; margin-bottom:24px; }
+.swipe-btn { width:56px; height:56px; border-radius:50%; border:2px solid; background:transparent; font-size:22px; transition:all .15s; }
+.swipe-btn--skip { border-color:var(--accent); color:var(--accent); }
+.swipe-btn--skip:hover { background:var(--accent); color:#fff; }
+.swipe-btn--add { border-color:var(--green); color:var(--green); }
+.swipe-btn--add:hover { background:var(--green); color:#fff; }
+.swipe-btn:focus-visible, .tab:focus-visible { outline:2px solid var(--gold); outline-offset:2px; }
+.status { position:absolute; inset:0; display:flex; flex-direction:column; justify-content:center; gap:8px; color:#555; font-size:11px; }
+.status p:first-child { font-family:'Playfair Display',serif; font-style:italic; font-size:18px; color:#666; }
+details { text-align:left; border-top:1px solid var(--rule); padding-top:16px; }
+summary { cursor:pointer; font-size:10px; letter-spacing:.12em; text-transform:uppercase; color:#888; }
+ul { list-style:none; margin-top:12px; }
+li { display:flex; justify-content:space-between; gap:12px; padding:6px 0; border-bottom:1px solid var(--rule); }
+li a { text-decoration:none; }
+li a:hover { color:var(--gold); }
+li button { background:none; border:0; color:#555; font-size:11px; }
+li button:hover { color:var(--accent); }
+.credit { margin-top:32px; font-size:10px; color:#444; }
+</style>
+</head>
+<body>
+<nav class="nav">
+  <a class="nav-logo" href="/animewatchlist/">Anime<span>LIST</span></a>
+  <a class="back" href="/project/animewatchlist">Case study</a>
+</nav>
+<main>
+<div class="discover-wrap">
+  <h1>Discover</h1>
+  <p class="subtitle">Swipe right to add · Left to skip · Arrow keys work too</p>
+  <div class="tabs" role="tablist">
+    <button class="tab active" data-ranking="all">Top</button>
+    <button class="tab" data-ranking="airing">Airing</button>
+    <button class="tab" data-ranking="bypopularity">Popular</button>
+    <button class="tab" data-ranking="movie">Films</button>
+  </div>
+  <div class="swipe-area" aria-live="polite"></div>
+  <div class="swipe-actions">
+    <button class="swipe-btn swipe-btn--skip" title="Skip (Left arrow)" aria-label="Skip">&#10005;</button>
+    <button class="swipe-btn swipe-btn--add" title="Add to list (Right arrow)" aria-label="Add to list">&#10003;</button>
+  </div>
+  <details>
+    <summary>My list (<span id="count">0</span>)</summary>
+    <ul id="list"></ul>
+  </details>
+  <p class="credit">Data from MyAnimeList via <a href="https://jikan.moe">Jikan</a>. Your list stays in this browser.</p>
+</div>
+</main>
+<script>
+// Same tabs as the Flask app; Jikan names the MAL rankings with type/filter.
+var QUERY = { all: '', airing: '&filter=airing', bypopularity: '&filter=bypopularity', movie: '&type=movie' };
+var area = document.querySelector('.swipe-area');
+
+function load(key, fallback) { try { return JSON.parse(localStorage.getItem(key)) || fallback; } catch (e) { return fallback; } }
+function save(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) {} }
+var list = load('aw:list', []);      // [{ id, title, url }]
+var skipped = load('aw:skipped', []);
+
+function seen(id) { return skipped.indexOf(id) !== -1 || list.some(function (a) { return a.id === id; }); }
+function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+
+function renderList() {
+  document.getElementById('count').textContent = list.length;
+  document.getElementById('list').innerHTML = list.map(function (a) {
+    return '<li><a href="' + esc(a.url) + '" target="_blank" rel="noopener">' + esc(a.title) +
+      '</a><button data-id="' + a.id + '" aria-label="Remove ' + esc(a.title) + '">remove</button></li>';
+  }).join('');
+}
+document.getElementById('list').addEventListener('click', function (e) {
+  var id = Number(e.target.dataset.id);
+  if (!id) return;
+  list = list.filter(function (a) { return a.id !== id; });
+  save('aw:list', list);
+  renderList();
+});
+
+var Swipe = {
+  cards: [], index: 0, page: 1, hasNext: true, loading: false, ranking: 'all',
+  startX: 0, startY: 0, dx: 0, dragging: false, axis: null, threshold: 80,
+
+  reset: function (ranking) {
+    this.ranking = ranking; this.cards = []; this.index = 0; this.page = 1; this.hasNext = true;
+    area.innerHTML = '';
+    this.loadMore();
+  },
+
+  status: function (title, note) {
+    var old = area.querySelector('.status');
+    if (old) old.remove();
+    if (!title) return;
+    var el = document.createElement('div');
+    el.className = 'status';
+    el.innerHTML = '<p>' + title + '</p><p>' + (note || '') + '</p>';
+    area.appendChild(el);
+  },
+
+  // Jikan allows ~3 requests a second; a 429 waits and tries again. Pages full of seen anime are skipped over.
+  loadMore: function (tries) {
+    if (this.loading || !this.hasNext) return;
+    this.loading = true;
+    var self = this, ranking = this.ranking;
+    if (this.index >= this.cards.length) this.status('Loading…');
+    fetch('https://api.jikan.moe/v4/top/anime?sfw=true&limit=25&page=' + this.page + QUERY[ranking])
+      .then(function (r) {
+        if (r.status === 429 && (tries || 0) < 3) return new Promise(function (ok) { setTimeout(ok, 1200); }).then(function () { return 'retry'; });
+        if (!r.ok) throw new Error(r.status);
+        return r.json();
+      })
+      .then(function (resp) {
+        self.loading = false;
+        if (ranking !== self.ranking) return;      // tab changed meanwhile
+        if (resp === 'retry') return self.loadMore((tries || 0) + 1);
+        self.page++;
+        self.hasNext = !!(resp.pagination && resp.pagination.has_next_page);
+        var shown = self.cards.map(function (c) { return c.anime.mal_id; });
+        resp.data.forEach(function (a) {
+          if (seen(a.mal_id) || shown.indexOf(a.mal_id) !== -1) return;
+          shown.push(a.mal_id);
+          self.addCard(a);
+        });
+        self.status(null);
+        self.layout();
+        if (self.cards.length - self.index < 5) self.loadMore();
+        else if (self.index >= self.cards.length) self.showEmpty();
+      })
+      .catch(function () {
+        self.loading = false;
+        if (self.index >= self.cards.length) self.status('Couldn’t reach MyAnimeList', 'Check your connection and pick a tab to try again.');
+      });
+  },
+
+  addCard: function (a) {
+    var card = document.createElement('div');
+    var img = (a.images && (a.images.webp || a.images.jpg) || {});
+    card.className = 'swipe-card';
+    card.innerHTML =
+      '<img class="swipe-card__img" src="' + esc(img.large_image_url || img.image_url || '') + '" alt="">' +
+      '<div class="swipe-card__gradient"></div>' +
+      '<div class="swipe-hint swipe-hint--skip">SKIP</div>' +
+      '<div class="swipe-hint swipe-hint--add">ADD</div>' +
+      '<div class="swipe-card__info">' +
+        '<div class="swipe-card__title">' + esc(a.title_english || a.title) + '</div>' +
+        '<div class="swipe-card__meta">' +
+          (a.episodes ? '<span>' + a.episodes + ' eps</span>' : '') +
+          (a.score ? '<span class="swipe-card__score">★ ' + a.score + '</span>' : '') +
+          (a.year ? '<span>' + a.year + '</span>' : '') +
+        '</div>' +
+      '</div>';
+    card.anime = a;
+    card.style.display = 'none';
+    area.insertBefore(card, area.firstChild);      // later cards sit underneath
+    this.cards.push(card);
+  },
+
+  layout: function () {
+    for (var i = 0; i < this.cards.length; i++) {
+      var card = this.cards[i], rel = i - this.index;
+      if (rel < 0 || rel > 3) { card.style.display = 'none'; continue; }
+      card.style.display = '';
+      card.style.zIndex = 100 - rel;
+      card.style.opacity = rel > 2 ? '0' : '1';
+      card.style.transform = rel ? 'scale(' + (1 - rel * 0.03) + ') translateY(' + rel * 4 + 'px)' : '';
+      card.setAttribute('aria-hidden', rel ? 'true' : 'false');
+    }
+  },
+
+  current: function () { return this.cards[this.index]; },
+
+  hints: function (card, x) {
+    card.querySelector('.swipe-hint--skip').style.opacity = x < -30 ? Math.min(1, (-x - 30) / 50) : 0;
+    card.querySelector('.swipe-hint--add').style.opacity = x > 30 ? Math.min(1, (x - 30) / 50) : 0;
+  },
+
+  start: function (x, y) {
+    var card = this.current();
+    if (!card) return;
+    this.dragging = true; this.axis = null; this.startX = x; this.startY = y; this.dx = 0;
+    card.classList.add('dragging');
+  },
+
+  move: function (x) {
+    var card = this.current();
+    this.dx = x - this.startX;
+    card.style.transform = 'translateX(' + this.dx + 'px) rotate(' + this.dx * 0.08 + 'deg)';
+    this.hints(card, this.dx);
+  },
+
+  end: function () {
+    if (!this.dragging) return;
+    this.dragging = false;
+    var card = this.current();
+    card.classList.remove('dragging');
+    if (this.dx > this.threshold) this.swipe('right');
+    else if (this.dx < -this.threshold) this.swipe('left');
+    else { card.style.transform = ''; this.hints(card, 0); }
+  },
+
+  swipe: function (dir) {
+    var card = this.current();
+    if (!card) return;
+    var a = card.anime;
+    card.classList.add(dir === 'right' ? 'exit-right' : 'exit-left');
+    if (dir === 'right') {
+      list.unshift({ id: a.mal_id, title: a.title_english || a.title, url: a.url });
+      save('aw:list', list);
+      renderList();
+    } else {
+      skipped.push(a.mal_id);
+      save('aw:skipped', skipped);
+    }
+    this.index++;
+    var self = this;
+    setTimeout(function () {
+      card.remove();
+      self.layout();
+      if (self.cards.length - self.index < 5) self.loadMore();
+      if (self.index >= self.cards.length && !self.loading) self.showEmpty();
+    }, 400);
+  },
+
+  showEmpty: function () {
+    if (!this.hasNext) this.status('No more anime to discover', 'Try a different category.');
+  }
+};
+
+area.addEventListener('touchstart', function (e) { Swipe.start(e.touches[0].clientX, e.touches[0].clientY); }, { passive: true });
+area.addEventListener('touchmove', function (e) {
+  if (!Swipe.dragging) return;
+  var t = e.touches[0], dx = Math.abs(t.clientX - Swipe.startX), dy = Math.abs(t.clientY - Swipe.startY);
+  if (!Swipe.axis && (dx > 8 || dy > 8)) Swipe.axis = dx > dy ? 'x' : 'y';
+  if (Swipe.axis === 'x') { e.preventDefault(); Swipe.move(t.clientX); }
+  else if (Swipe.axis === 'y') {      // a vertical drag scrolls the page instead
+    Swipe.dragging = false;
+    var card = Swipe.current();
+    card.classList.remove('dragging'); card.style.transform = '';
+  }
+}, { passive: false });
+area.addEventListener('touchend', function () { Swipe.end(); });
+area.addEventListener('mousedown', function (e) { e.preventDefault(); Swipe.start(e.clientX, e.clientY); });
+document.addEventListener('mousemove', function (e) { if (Swipe.dragging) Swipe.move(e.clientX); });
+document.addEventListener('mouseup', function () { Swipe.end(); });
+document.addEventListener('keydown', function (e) {
+  if (e.key === 'ArrowLeft') { e.preventDefault(); Swipe.swipe('left'); }
+  if (e.key === 'ArrowRight') { e.preventDefault(); Swipe.swipe('right'); }
+});
+document.querySelector('.swipe-btn--skip').addEventListener('click', function () { Swipe.swipe('left'); });
+document.querySelector('.swipe-btn--add').addEventListener('click', function () { Swipe.swipe('right'); });
+document.querySelectorAll('.tab').forEach(function (tab) {
+  tab.addEventListener('click', function () {
+    document.querySelectorAll('.tab').forEach(function (t) { t.classList.toggle('active', t === tab); });
+    Swipe.reset(tab.dataset.ranking);
+  });
+});
+
+renderList();
+Swipe.reset('all');
+</script>
+</body>
+</html>

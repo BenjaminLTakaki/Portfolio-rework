@@ -17,6 +17,6 @@ test("a case study's link previews that case study; other pages keep the home pa
 test("only real pages answer 200, and every listed page of the React app is one", () => {
   for (const p of ["/", "/lol", "/lol/ben", "/forecaster/", "/project/certior"]) assert.ok(isPage(p), p);
   for (const p of ["/nope", "/robots.txt", "/project/nope", "/lol/constructor", "/project", "/wp-login.php"]) assert.ok(!isPage(p), p);
-  for (const p of listed.filter((p) => !p.startsWith("/certior/"))) assert.ok(isPage(p), p);      // /certior/* are files
+  for (const p of listed.filter((p) => !/^\/(certior|animewatchlist)\//.test(p))) assert.ok(isPage(p), p);      // these are files
   assert.ok(sitemap().includes("<loc>https://www.benjamintakaki.com/project/certior</loc>"));
 });

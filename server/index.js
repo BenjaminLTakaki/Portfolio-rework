@@ -193,6 +193,9 @@ const indexFile = path.join(DIST_DIR, "certior", "index.html");
 let indexHtml = null;
 app.get(["/certior/", "/certior/index.html"], makePreview({ readIndex: async () => (indexHtml ??= await readFile(indexFile, "utf8")) }));
 
+// AnimeWatchList's swipe discovery: one static page (public/animewatchlist), its data straight from Jikan in the browser
+app.get("/animewatchlist/", (_req, res) => res.set("Cache-Control", "no-cache").sendFile(path.join(DIST_DIR, "animewatchlist", "index.html")));
+
 // --- Static SPA + history fallback ----------------------------------------
 
 app.get("/sitemap.xml", (_req, res) => res.type("xml").send(sitemap()));
