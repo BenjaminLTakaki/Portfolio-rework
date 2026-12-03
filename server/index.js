@@ -193,7 +193,33 @@ const indexFile = path.join(DIST_DIR, "certior", "index.html");
 let indexHtml = null;
 app.get(["/certior/", "/certior/index.html"], makePreview({ readIndex: async () => (indexHtml ??= await readFile(indexFile, "utf8")) }));
 
-// AnimeWatchList's swipe discovery: one static page (public/animewatchlist), its data straight from Jikan in the browser
+// AnimeWatchList's swipe discovery: one static page (public/animewatchlist) and MyAnimeList's rankings, fetched here
+// because MAL's API sends no CORS headers and its client ID (MAL_CLIENT_ID) stays on the server.
+const MAL_RANKINGS = ["all", "airing", "bypopularity", "movie"];
+app.get("/api/anime/ranking", async (req, res) => {
+  if (!process.env.MAL_CLIENT_ID) return res.status(503).json({ error: "MAL_CLIENT_ID is not set." });
+  const ranking = MAL_RANKINGS.includes(req.query.ranking) ? req.query.ranking : "all";
+  const offset = Math.min(Math.max(Math.floor(Number(req.query.offset)) || 0, 0), 10000);
+  try {
+    const r = await fetch(`https://api.myanimelist.net/v2/anime/ranking?ranking_type=${ranking}&limit=50&offset=${offset}` +
+      "&fields=mean,num_episodes,start_season,alternative_titles,nsfw", {
+      headers: { "X-MAL-CLIENT-ID": process.env.MAL_CLIENT_ID }, signal: AbortSignal.timeout(10e3),
+    });
+    if (!r.ok) throw new Error(`MAL answered ${r.status}`);
+    const { data = [], paging = {} } = await r.json();
+    res.set("Cache-Control", "public, max-age=3600").json({
+      anime: data.map((d) => d.node).filter((n) => n.nsfw !== "black").map((n) => ({
+        mal_id: n.id, title: n.alternative_titles?.en || n.title, url: `https://myanimelist.net/anime/${n.id}`,
+        image: n.main_picture?.large || n.main_picture?.medium || "", episodes: n.num_episodes || null,
+        score: n.mean || null, year: n.start_season?.year || null,
+      })),
+      next: paging.next ? offset + data.length : null,
+    });
+  } catch (err) {
+    console.error("[anime]", err.message || err);
+    res.status(502).json({ error: "MyAnimeList can't be reached right now." });
+  }
+});
 app.get("/animewatchlist/", (_req, res) => res.set("Cache-Control", "no-cache").sendFile(path.join(DIST_DIR, "animewatchlist", "index.html")));
 
 // --- Static SPA + history fallback ----------------------------------------
